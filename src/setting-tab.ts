@@ -141,7 +141,7 @@ export class SettingTab extends PluginSettingTab {
     let presetDropdown: DropdownComponent | undefined;
     new Setting(containerEl)
       .setName("Current preset")
-      .setDesc("Select the provider and model configuration used by commands.")
+      .setDesc("Commands send your prompt and, by default, the entire active note to this provider. Set both context sizes to 0 to send only the selected note text.")
       .addDropdown((dropdown) => {
         presetDropdown = dropdown;
         for (const preset of this.plugin.settings.presets) {
@@ -217,7 +217,7 @@ export class SettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("🔑 API key")
       .setDesc(
-        "Your authentication key from the LLM provider. This is required for all API calls.",
+        "The plugin saves this key in plain text in its data.json file inside the vault's configuration folder.",
       )
       .addText((text) => {
         text
@@ -234,7 +234,7 @@ export class SettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("🌐 Base URL")
       .setDesc(
-        "The API endpoint URL for your LLM provider. This tells the plugin where to send requests.",
+        "Opening settings, switching presets, or changing the URL or key fetches the model list from this address using the configured key.",
       )
       .addText((text) =>
         text
@@ -315,7 +315,7 @@ export class SettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Test current preset")
-      .setDesc("Send a minimal request to verify that the model responds.")
+      .setDesc("Send the fixed prompt 'Reply only with OK.' to this provider.")
       .addButton((button) =>
         button.setButtonText("Test").onClick(async () => {
           this.presetTestAbortController?.abort();

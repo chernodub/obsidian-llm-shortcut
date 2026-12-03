@@ -9,6 +9,9 @@
   "npm": {
     "publish": false
   },
+  "hooks": {
+    "after:bump": "node config/update-versions.mjs"
+  },
   "plugins": {
     "@release-it/bumper": {
       "in": "manifest.json",

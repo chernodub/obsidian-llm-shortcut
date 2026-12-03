@@ -25,7 +25,7 @@ This plugin lets you:
 
 ## Prerequisites
 
-You have to use your own LLM provider and keys :)
+Requires Obsidian 1.8.7 or later and an OpenAI-compatible provider.
 
 ## Features
 
@@ -37,9 +37,12 @@ You have to use your own LLM provider and keys :)
 - Provider capability checks that flag unsupported reasoning levels
 - Provider model autocomplete with support for custom model names
 - Multiple provider/model presets with a response test for the current preset
-- Local-first behavior: your prompt files stay in your vault
 
 ## 2-minute quick start
+
+**What your provider receives.** A prompt command sends the prompt text and, by default, the entire active note to the preset's base URL, even when you select one paragraph. To send only the selected note text, set both [context sizes](#context-for-llm) to 0 for that prompt.
+
+Opening configured plugin settings, switching presets, or editing the base URL or API key fetches the provider's model list using the configured key. You can also refresh the list manually. Testing a preset sends the fixed prompt `Reply only with OK.` The plugin saves each preset's API key in plain text in its `data.json` file under the vault's configuration folder.
 
 1. Install `LLM Shortcut` from Community Plugins.
 2. Open plugin settings and fill:
