@@ -36,7 +36,7 @@ interface SettingsRow {
 
 export class SettingTab extends PluginSettingTab {
   private plugin: LlmShortcutPlugin;
-  private reasoningSupportRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  private cancelRefreshTimer: (() => void) | undefined;
   private reasoningSupportLookupId = 0;
   private presetTestAbortController: AbortController | undefined;
 
@@ -154,13 +154,13 @@ export class SettingTab extends PluginSettingTab {
       if (setting && dropdown) {
         this.showReasoningSupport(setting, dropdown, undefined);
       }
-      if (this.reasoningSupportRefreshTimer) {
-        clearTimeout(this.reasoningSupportRefreshTimer);
-      }
-      this.reasoningSupportRefreshTimer = setTimeout(
-        () => void refreshProviderModels(),
-        500,
-      );
+      this.cancelRefreshTimer?.();
+      const win = this.containerEl.win;
+      const timer = win.setTimeout(() => {
+        this.cancelRefreshTimer = undefined;
+        void refreshProviderModels();
+      }, 500);
+      this.cancelRefreshTimer = () => win.clearTimeout(timer);
     };
 
     let presetDropdown: DropdownComponent | undefined;
@@ -479,10 +479,8 @@ export class SettingTab extends PluginSettingTab {
 
   private cancelReasoningSupportRefresh(): void {
     this.reasoningSupportLookupId += 1;
-    if (this.reasoningSupportRefreshTimer) {
-      clearTimeout(this.reasoningSupportRefreshTimer);
-      this.reasoningSupportRefreshTimer = undefined;
-    }
+    this.cancelRefreshTimer?.();
+    this.cancelRefreshTimer = undefined;
   }
 
   private showModelCatalogStatus(
@@ -527,13 +525,10 @@ export class SettingTab extends PluginSettingTab {
     datalist: HTMLDataListElement,
     modelIds: readonly string[],
   ): void {
-    const fragment = document.createDocumentFragment();
+    datalist.empty();
     for (const modelId of [...modelIds].sort()) {
-      const option = document.createElement("option");
-      option.value = modelId;
-      fragment.append(option);
+      datalist.createEl("option", { value: modelId });
     }
-    datalist.replaceChildren(fragment);
   }
 
   private showReasoningSupport(

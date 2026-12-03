@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { App, Component, MarkdownRenderer, Modal } from "obsidian";
-import { createLoadingStatusFragment } from "../loading-status/loading-status";
+import { appendLoadingStatus } from "../loading-status/loading-status";
 import styles from "./info-modal.module.css";
 
 export class InfoModal extends Modal {
@@ -32,8 +32,7 @@ export class InfoModal extends Modal {
     contentEl.addClass(clsx(styles.content));
     this.modalEl.addClass(clsx(styles.modalRoot));
 
-    const loaderFragment = createLoadingStatusFragment("Loading...");
-    contentEl.appendChild(loaderFragment);
+    appendLoadingStatus(contentEl, "Loading...");
 
     this.markdownComponent.load();
   }
