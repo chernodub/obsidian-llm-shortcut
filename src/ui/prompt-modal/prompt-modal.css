@@ -44,11 +44,16 @@
     width: 100%;
     max-width: 100%;
     height: 100vh;
-    height: 100dvh;
     max-height: 100vh;
-    max-height: 100dvh;
     margin: 0;
     border-radius: 0;
+  }
+
+  @supports (height: 100dvh) {
+    .modal.llm-shortcut-prompt-modal {
+      height: 100dvh;
+      max-height: 100dvh;
+    }
   }
 
   .llm-shortcut-prompt-modal textarea {
