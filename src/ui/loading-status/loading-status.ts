@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import {
-  createSpinnerElement,
+  appendSpinner,
   querySpinner,
   renderCancelIcon,
   renderSpinnerIcon,
@@ -9,25 +9,13 @@ import styles from "./loading-status.module.css";
 
 const CANCEL_HINT = "Cancel generation";
 
-export function createLoadingStatusFragment(message: string): DocumentFragment {
-  const fragment = document.createDocumentFragment();
-
-  const container = document.createElement("div");
-  container.classList.add(clsx(styles.container));
-  container.setAttribute("role", "status");
-  container.setAttribute("aria-live", "polite");
-
-  const spinner = createSpinnerElement();
-  container.appendChild(spinner);
-
-  const text = document.createElement("span");
-  text.classList.add(clsx(styles.message));
-  text.textContent = message;
-
-  container.appendChild(text);
-  fragment.appendChild(container);
-
-  return fragment;
+export function appendLoadingStatus(parent: HTMLElement, message: string): void {
+  const container = parent.createDiv({
+    cls: clsx(styles.container),
+    attr: { role: "status", "aria-live": "polite" },
+  });
+  appendSpinner(container);
+  container.createSpan({ cls: clsx(styles.message), text: message });
 }
 
 export function makeLoadingStatusCancellable(

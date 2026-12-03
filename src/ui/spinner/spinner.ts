@@ -6,13 +6,11 @@ const SPINNER_ICON = "loader-2";
 const CANCEL_ICON = "x-circle";
 const SPINNER_QUERY_ATTR = "data-loader-spinner";
 
-export function createSpinnerElement(): HTMLElement {
-  const spinner = document.createElement("div");
+export function appendSpinner(parent: HTMLElement): void {
+  const spinner = parent.createDiv();
   spinner.setAttribute(SPINNER_QUERY_ATTR, "true");
   renderSpinnerIcon(spinner);
   spinner.setAttribute("aria-hidden", "true");
-
-  return spinner;
 }
 
 export function renderSpinnerIcon(element: HTMLElement): void {

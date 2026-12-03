@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getModelReasoningSupport,
   parseModelReasoningSupport,
@@ -6,7 +6,9 @@ import {
 } from "./get-model-reasoning-support";
 
 describe("getModelReasoningSupport", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("requests the provider models endpoint with authentication", async () => {
+    vi.stubGlobal("window", { setTimeout, clearTimeout });
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -29,14 +31,10 @@ describe("getModelReasoningSupport", () => {
       }),
     ).resolves.toEqual({ status: "supported", efforts: ["high"] });
 
-    expect(fetch).toHaveBeenCalledWith(
-      new URL("https://provider.example/v1/models"),
-      expect.objectContaining({
-        headers: expect.any(Headers),
-        signal: expect.any(AbortSignal),
-      }),
-    );
-    const headers = fetch.mock.calls[0]?.[1]?.headers;
+    const [url, options] = fetch.mock.calls[0]!;
+    expect(url).toEqual(new URL("https://provider.example/v1/models"));
+    expect(options?.signal).toBeInstanceOf(AbortSignal);
+    const headers = options?.headers;
     expect(headers instanceof Headers ? headers.get("Authorization") : null).toBe(
       "Bearer secret",
     );

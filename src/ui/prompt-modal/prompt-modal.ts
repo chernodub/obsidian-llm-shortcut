@@ -1,5 +1,6 @@
 import { App, Modal, Platform, setIcon } from "obsidian";
 import { logger } from "../../logger";
+import { showErrorNotification } from "../user-notifications";
 import "./prompt-modal.css";
 
 const MODAL_CLASS = "llm-shortcut-prompt-modal";
@@ -127,7 +128,7 @@ export class CustomPromptModal extends Modal {
       attr: { type: "button" },
     });
     if (!Platform.isMobile) {
-      this.submitButton.createEl("span", {
+      this.submitButton.createSpan({
         cls: "llm-shortcut-submit-shortcut",
         text: Platform.isMacOS ? "⌘ Enter" : "Ctrl+Enter",
         attr: { "aria-hidden": "true" },
@@ -138,7 +139,7 @@ export class CustomPromptModal extends Modal {
       );
     }
     this.submitButton.addEventListener("click", () => {
-      this.handleSubmit();
+      void this.handleSubmit();
     });
   }
 
@@ -175,7 +176,7 @@ export class CustomPromptModal extends Modal {
   private handleTextareaKeydown = (evt: KeyboardEvent) => {
     if (evt.key === "Enter" && (evt.ctrlKey || evt.metaKey)) {
       evt.preventDefault();
-      this.handleSubmit();
+      void this.handleSubmit();
     } else if (evt.key === "Escape") {
       evt.preventDefault();
       this.close();
@@ -198,6 +199,10 @@ export class CustomPromptModal extends Modal {
     try {
       await this.handler(userPrompt);
     } catch (error) {
+      showErrorNotification({
+        title: "Could not run the custom prompt",
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
       logger.error("Unexpected error in custom prompt modal:", error);
     }
   }

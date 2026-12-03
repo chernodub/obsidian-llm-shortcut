@@ -3,6 +3,7 @@ import {
   DropdownComponent,
   Notice,
   PluginSettingTab,
+  requireApiVersion,
   Setting,
 } from "obsidian";
 import { mapLlmErrorToReadable } from "./llm/error-handler";
@@ -12,21 +13,31 @@ import {
   type ModelReasoningSupport,
   type ProviderModelsResult,
 } from "./llm/get-model-reasoning-support";
-import {
-  isReasoningEffort,
-  REASONING_EFFORTS,
-} from "./llm/reasoning-effort";
+import { isReasoningEffort, REASONING_EFFORTS } from "./llm/reasoning-effort";
 import LlmShortcutPlugin from "./main";
 import { PROMPT_OPTION_DEFINITIONS } from "./prompt/prompt-option-registry";
 import { createProviderPreset } from "./settings";
 import styles from "./setting-tab.module.css";
 import { showErrorNotification } from "./ui/user-notifications";
+import { confirmPresetDeletion } from "./ui/confirm-preset-deletion";
 import { AbortError } from "./utils/abort-error";
 import { obsidianFetchAdapter } from "./utils/obsidian/obsidian-fetch-adapter";
 
+interface SettingsGroup {
+  type: "group";
+  heading: string;
+  items: SettingsRow[];
+}
+
+interface SettingsRow {
+  name: string;
+  desc: string;
+  render(setting: Setting): void;
+}
+
 export class SettingTab extends PluginSettingTab {
   private plugin: LlmShortcutPlugin;
-  private reasoningSupportRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+  private cancelRefreshTimer: (() => void) | undefined;
   private reasoningSupportLookupId = 0;
   private presetTestAbortController: AbortController | undefined;
 
@@ -36,18 +47,36 @@ export class SettingTab extends PluginSettingTab {
   }
 
   override display(): void {
-    const { containerEl } = this;
-    this.presetTestAbortController?.abort();
-    this.presetTestAbortController = undefined;
-    containerEl.empty();
-    this.cancelReasoningSupportRefresh();
+    this.renderLegacySettings();
+  }
 
+  private renderLegacySettings(): void {
+    this.containerEl.empty();
+    for (const group of this.getSettingDefinitions()) {
+      new Setting(this.containerEl).setName(group.heading).setHeading();
+      for (const row of group.items) {
+        row.render(
+          new Setting(this.containerEl).setName(row.name).setDesc(row.desc),
+        );
+      }
+    }
+  }
+
+  private refreshPresetControls(): void {
+    this.clearPendingRequests();
+    if (requireApiVersion("1.13.0")) {
+      this.update();
+    } else {
+      this.renderLegacySettings();
+    }
+  }
+
+  override getSettingDefinitions(): SettingsGroup[] {
     const reasoningControl: {
       setting?: Setting;
       dropdown?: DropdownComponent;
     } = {};
-    const modelDatalist = containerEl.createEl("datalist");
-    modelDatalist.id = "llm-shortcut-model-suggestions";
+    let modelDatalist: HTMLDataListElement | undefined;
     const modelControl: { setting?: Setting } = {};
     let providerModelsResult: ProviderModelsResult | undefined;
 
@@ -57,13 +86,16 @@ export class SettingTab extends PluginSettingTab {
     ) => {
       const { setting, dropdown } = reasoningControl;
       const modelSetting = modelControl.setting;
-      if (!modelSetting || !setting || !dropdown) return;
+      if (!modelSetting || !setting || !dropdown || !modelDatalist) return;
 
-      this.showModelCatalogStatus(modelSetting, result, this.plugin.currentPreset.model);
-      const support: ModelReasoningSupport =
-        !this.plugin.currentPreset.model
-          ? { status: "unknown", reason: "invalid-config" }
-          : result.status === "success"
+      this.showModelCatalogStatus(
+        modelSetting,
+        result,
+        this.plugin.currentPreset.model,
+      );
+      const support: ModelReasoningSupport = !this.plugin.currentPreset.model
+        ? { status: "unknown", reason: "invalid-config" }
+        : result.status === "success"
           ? parseModelReasoningSupportFromModels(
               result.models,
               this.plugin.currentPreset.model,
@@ -77,14 +109,14 @@ export class SettingTab extends PluginSettingTab {
       if (shouldClearEffort && clearUnsupportedEffort) {
         this.plugin.currentPreset.reasoningEffort = undefined;
         dropdown.setValue("");
-        await this.plugin.saveSettings();
+        await this.saveSettings();
       }
     };
 
     const refreshProviderModels = async () => {
       const { setting, dropdown } = reasoningControl;
       const modelSetting = modelControl.setting;
-      if (!modelSetting || !setting || !dropdown) return;
+      if (!modelSetting || !setting || !dropdown || !modelDatalist) return;
 
       const currentLookupId = ++this.reasoningSupportLookupId;
       const lookupConfig = {
@@ -92,11 +124,7 @@ export class SettingTab extends PluginSettingTab {
         baseUrl: this.plugin.currentPreset.providerUrl,
       };
       this.showModelCatalogStatus(modelSetting, undefined);
-      this.showReasoningSupport(
-        setting,
-        dropdown,
-        undefined,
-      );
+      this.showReasoningSupport(setting, dropdown, undefined);
       const result = await getProviderModels({
         ...lookupConfig,
         fetch: obsidianFetchAdapter,
@@ -120,297 +148,345 @@ export class SettingTab extends PluginSettingTab {
     const scheduleProviderModelsRefresh = () => {
       this.reasoningSupportLookupId += 1;
       providerModelsResult = undefined;
-      this.setModelSuggestions(modelDatalist, []);
+      if (modelDatalist) this.setModelSuggestions(modelDatalist, []);
       const modelSetting = modelControl.setting;
       const { setting, dropdown } = reasoningControl;
       if (modelSetting) this.showModelCatalogStatus(modelSetting, undefined);
       if (setting && dropdown) {
         this.showReasoningSupport(setting, dropdown, undefined);
       }
-      if (this.reasoningSupportRefreshTimer) {
-        clearTimeout(this.reasoningSupportRefreshTimer);
-      }
-      this.reasoningSupportRefreshTimer = setTimeout(
-        () => void refreshProviderModels(),
-        500,
-      );
+      this.cancelRefreshTimer?.();
+      const win = this.containerEl.win;
+      const timer = win.setTimeout(() => {
+        this.cancelRefreshTimer = undefined;
+        void refreshProviderModels();
+      }, 500);
+      this.cancelRefreshTimer = () => win.clearTimeout(timer);
     };
 
-    new Setting(containerEl).setName("LLM presets").setHeading();
-
     let presetDropdown: DropdownComponent | undefined;
-    new Setting(containerEl)
-      .setName("Current preset")
-      .setDesc("Select the provider and model configuration used by commands.")
-      .addDropdown((dropdown) => {
-        presetDropdown = dropdown;
-        for (const preset of this.plugin.settings.presets) {
-          dropdown.addOption(preset.id, preset.name);
-        }
-        dropdown
-          .setValue(this.plugin.settings.currentPresetId)
-          .onChange(async (value) => {
-            this.plugin.settings.currentPresetId = value;
-            this.display();
-            await this.plugin.saveSettings();
-          });
-      })
-      .addExtraButton((button) =>
-        button
-          .setIcon("plus")
-          .setTooltip("Add preset")
-          .onClick(async () => {
-            let presetNumber = 1;
-            while (
-              this.plugin.settings.presets.some(
-                ({ name }) => name === `Preset ${presetNumber}`,
-              )
-            ) {
-              presetNumber += 1;
+
+    const currentPreset: SettingsRow = {
+      name: "Current preset",
+      desc: "Commands send your prompt and, by default, the entire active note to this provider. Set both context sizes to 0 to send only the selected note text.",
+      render: (setting) => {
+        setting
+          .addDropdown((dropdown) => {
+            presetDropdown = dropdown;
+            for (const preset of this.plugin.settings.presets) {
+              dropdown.addOption(preset.id, preset.name);
             }
-            const preset = createProviderPreset(`Preset ${presetNumber}`);
-            this.plugin.settings.presets.push(preset);
-            this.plugin.settings.currentPresetId = preset.id;
-            this.display();
-            await this.plugin.saveSettings();
-          }),
-      )
-      .addExtraButton((button) =>
-        button
-          .setIcon("trash-2")
-          .setTooltip("Delete current preset")
-          .setDisabled(this.plugin.settings.presets.length === 1)
-          .onClick(async () => {
-            const presetName = this.plugin.currentPreset.name;
-            if (!window.confirm(`Delete preset "${presetName}"?`)) return;
-
-            const currentPresetId = this.plugin.settings.currentPresetId;
-            this.plugin.settings.presets = this.plugin.settings.presets.filter(
-              ({ id }) => id !== currentPresetId,
-            );
-            this.plugin.settings.currentPresetId =
-              this.plugin.settings.presets[0]!.id;
-            this.display();
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName("Preset name")
-      .setDesc("A label used only in this plugin's settings.")
-      .addText((text) =>
-        text
-          .setValue(this.plugin.currentPreset.name)
-          .onChange(async (value) => {
-            this.plugin.currentPreset.name = value || "Untitled preset";
-            const option = Array.from(
-              presetDropdown?.selectEl.options ?? [],
-            ).find(({ value }) => value === this.plugin.currentPreset.id);
-            if (option) option.text = this.plugin.currentPreset.name;
-            await this.plugin.saveSettings();
+            dropdown
+              .setValue(this.plugin.settings.currentPresetId)
+              .onChange(async (value) => {
+                this.plugin.settings.currentPresetId = value;
+                this.refreshPresetControls();
+                await this.saveSettings();
+              });
           })
-          .setPlaceholder("Preset name"),
-      );
-
-    new Setting(containerEl).setName("Provider configuration").setHeading();
-
-    new Setting(containerEl)
-      .setName("🔑 API key")
-      .setDesc(
-        "Your authentication key from the LLM provider. This is required for all API calls.",
-      )
-      .addText((text) => {
-        text
-          .setValue(this.plugin.currentPreset.apiKey)
-          .onChange(async (value) => {
-            this.plugin.currentPreset.apiKey = value;
-            scheduleProviderModelsRefresh();
-            await this.plugin.saveSettings();
-          });
-        text.inputEl.type = "password";
-        text.inputEl.placeholder = "sk-... or your provider's API key format";
-      });
-
-    new Setting(containerEl)
-      .setName("🌐 Base URL")
-      .setDesc(
-        "The API endpoint URL for your LLM provider. This tells the plugin where to send requests.",
-      )
-      .addText((text) =>
-        text
-          .setValue(this.plugin.currentPreset.providerUrl)
-          .onChange(async (value) => {
-            this.plugin.currentPreset.providerUrl = value;
-            scheduleProviderModelsRefresh();
-            await this.plugin.saveSettings();
-          })
-          .setPlaceholder("https://api.openai.com/v1"),
-      );
-
-    modelControl.setting = new Setting(containerEl)
-      .setName("🤖 Model name")
-      .setDesc(
-        "The specific AI model to use (e.g., gpt-4, claude-3-sonnet, gemini-pro). Check your provider's model list.",
-      )
-      .addText((text) => {
-        text
-          .setValue(this.plugin.currentPreset.model)
-          .onChange(async (value) => {
-            this.plugin.currentPreset.model = value;
-            if (providerModelsResult) {
-              await applyProviderModels(providerModelsResult, false);
-            }
-            await this.plugin.saveSettings();
-          })
-          .setPlaceholder("gpt-4 or your preferred model");
-        text.inputEl.setAttribute("list", modelDatalist.id);
-        text.inputEl.setAttribute("autocomplete", "off");
-        text.inputEl.addEventListener("change", () => {
-          if (providerModelsResult) {
-            void applyProviderModels(providerModelsResult, true);
-          }
-        });
-      });
-
-    reasoningControl.setting = new Setting(containerEl)
-      .setName("🧠 Reasoning effort")
-      .setDesc(
-        "The thinking level for reasoning models. Use provider default for models or providers that do not support this option.",
-      )
-      .addDropdown((dropdown) => {
-        reasoningControl.dropdown = dropdown;
-        this.setReasoningOptions(dropdown, REASONING_EFFORTS);
-
-        dropdown
-          .setValue(this.plugin.currentPreset.reasoningEffort ?? "")
-          .onChange(async (value) => {
-            this.plugin.currentPreset.reasoningEffort =
-              isReasoningEffort(value) ? value : undefined;
-            await this.plugin.saveSettings();
-          });
-      })
-      .addExtraButton((button) =>
-        button
-          .setIcon("refresh-cw")
-          .setTooltip("Refresh provider models")
-          .onClick(refreshProviderModels),
-      );
-
-    void refreshProviderModels();
-
-    new Setting(containerEl)
-      .setName("📁 Project ID (optional)")
-      .setDesc(
-        "Some providers require a project identifier for billing or organization purposes. Leave empty if not required.",
-      )
-      .addText((text) =>
-        text
-          .setValue(this.plugin.currentPreset.project)
-          .onChange(async (value) => {
-            this.plugin.currentPreset.project = value;
-            await this.plugin.saveSettings();
-          })
-          .setPlaceholder("project-id or leave empty"),
-      );
-
-    new Setting(containerEl)
-      .setName("Test current preset")
-      .setDesc("Send a minimal request to verify that the model responds.")
-      .addButton((button) =>
-        button.setButtonText("Test").onClick(async () => {
-          this.presetTestAbortController?.abort();
-          const abortController = new AbortController();
-          this.presetTestAbortController = abortController;
-          const presetName = this.plugin.currentPreset.name;
-          button.setDisabled(true).setButtonText("Testing...");
-          try {
-            await this.plugin.testCurrentPreset(abortController.signal);
-            new Notice(`Preset "${presetName}" responded successfully.`);
-          } catch (error) {
-            if (!(error instanceof AbortError)) {
-              showErrorNotification(mapLlmErrorToReadable(error));
-            }
-          } finally {
-            if (this.presetTestAbortController === abortController) {
-              this.presetTestAbortController = undefined;
-            }
-            button.setDisabled(false).setButtonText("Test");
-          }
-        }),
-      );
-
-    new Setting(containerEl).setName("Prompt library").setHeading();
-
-    new Setting(containerEl)
-      .setName("📚 Prompt library folder")
-      .setDesc(
-        "The folder in your vault where prompt files are stored. Commands will be automatically generated from this directory structure.",
-      )
-      .addText((text) =>
-        text
-          .setValue(this.plugin.settings?.promptLibraryDirectory || "")
-          .onChange(async (value) => {
-            this.plugin.settings.promptLibraryDirectory = value;
-            await this.plugin.saveSettings();
-          })
-          .setPlaceholder("_prompts"),
-      );
-
-    new Setting(containerEl)
-      .setName("📝 Command label")
-      .setDesc(
-        "The label used for the custom prompt command in the command palette and modal header.",
-      )
-      .addText((text) =>
-        text
-          .setValue(
-            this.plugin.settings?.customPromptCommandLabel || "Custom prompt",
+          .addExtraButton((button) =>
+            button
+              .setIcon("plus")
+              .setTooltip("Add preset")
+              .onClick(async () => {
+                let presetNumber = 1;
+                while (
+                  this.plugin.settings.presets.some(
+                    ({ name }) => name === `Preset ${presetNumber}`,
+                  )
+                ) {
+                  presetNumber += 1;
+                }
+                const preset = createProviderPreset(`Preset ${presetNumber}`);
+                this.plugin.settings.presets.push(preset);
+                this.plugin.settings.currentPresetId = preset.id;
+                this.refreshPresetControls();
+                await this.saveSettings();
+              }),
           )
-          .onChange(async (value) => {
-            this.plugin.settings.customPromptCommandLabel = value;
-            await this.plugin.saveSettings();
+          .addExtraButton((button) =>
+            button
+              .setIcon("trash-2")
+              .setTooltip("Delete current preset")
+              .setDisabled(this.plugin.settings.presets.length === 1)
+              .onClick(async () => {
+                const preset = this.plugin.currentPreset;
+                if (!(await confirmPresetDeletion(this.app, preset.name)))
+                  return;
+                if (
+                  this.plugin.settings.presets.length === 1 ||
+                  this.plugin.settings.currentPresetId !== preset.id
+                )
+                  return;
+                this.plugin.settings.presets =
+                  this.plugin.settings.presets.filter(
+                    ({ id }) => id !== preset.id,
+                  );
+                this.plugin.settings.currentPresetId =
+                  this.plugin.settings.presets[0]!.id;
+                this.refreshPresetControls();
+                await this.saveSettings();
+              }),
+          );
+      },
+    };
+
+    const presetName: SettingsRow = {
+      name: "Preset name",
+      desc: "A label used only in this plugin's settings.",
+      render: (setting) => {
+        setting.addText((text) =>
+          text
+            .setValue(this.plugin.currentPreset.name)
+            .onChange(async (value) => {
+              this.plugin.currentPreset.name = value || "Untitled preset";
+              const option = Array.from(
+                presetDropdown?.selectEl.options ?? [],
+              ).find(({ value }) => value === this.plugin.currentPreset.id);
+              if (option) option.text = this.plugin.currentPreset.name;
+              await this.saveSettings();
+            })
+            .setPlaceholder("Preset name"),
+        );
+      },
+    };
+
+    const apiKey: SettingsRow = {
+      name: "🔑 API key",
+      desc: "The plugin saves this key in plain text in its data.json file inside the vault's configuration folder.",
+      render: (setting) => {
+        setting.addText((text) => {
+          text
+            .setValue(this.plugin.currentPreset.apiKey)
+            .onChange(async (value) => {
+              this.plugin.currentPreset.apiKey = value;
+              scheduleProviderModelsRefresh();
+              await this.saveSettings();
+            });
+          text.inputEl.type = "password";
+          text.inputEl.placeholder = "Enter your provider's API key";
+        });
+      },
+    };
+
+    const baseUrl: SettingsRow = {
+      name: "🌐 Base URL",
+      desc: "The plugin fetches the model list from this address when you open settings, switch presets, or edit the URL or key. With a blank URL, prompts and preset tests go to OpenAI.",
+      render: (setting) => {
+        setting.addText((text) =>
+          text
+            .setValue(this.plugin.currentPreset.providerUrl)
+            .onChange(async (value) => {
+              this.plugin.currentPreset.providerUrl = value;
+              scheduleProviderModelsRefresh();
+              await this.saveSettings();
+            })
+            .setPlaceholder("https://api.openai.com/v1"),
+        );
+      },
+    };
+
+    const model: SettingsRow = {
+      name: "🤖 Model name",
+      desc: "The specific AI model to use (e.g., gpt-4, claude-3-sonnet, gemini-pro). Check your provider's model list.",
+      render: (setting) => {
+        modelControl.setting = setting;
+        const suggestions = setting.controlEl.createEl("datalist");
+        suggestions.id = "llm-shortcut-model-suggestions";
+        modelDatalist = suggestions;
+        setting.addText((text) => {
+          text
+            .setValue(this.plugin.currentPreset.model)
+            .onChange(async (value) => {
+              this.plugin.currentPreset.model = value;
+              if (providerModelsResult) {
+                await applyProviderModels(providerModelsResult, false);
+              }
+              await this.saveSettings();
+            })
+            .setPlaceholder("Enter a model ID");
+          text.inputEl.setAttribute("list", suggestions.id);
+          text.inputEl.setAttribute("autocomplete", "off");
+          text.inputEl.addEventListener("change", () => {
+            if (providerModelsResult) {
+              void applyProviderModels(providerModelsResult, true);
+            }
+          });
+        });
+      },
+    };
+
+    const reasoningEffort: SettingsRow = {
+      name: "🧠 Reasoning effort",
+      desc: "The thinking level for reasoning models. Use provider default for models or providers that do not support this option.",
+      render: (setting) => {
+        reasoningControl.setting = setting;
+        setting
+          .addDropdown((dropdown) => {
+            reasoningControl.dropdown = dropdown;
+            this.setReasoningOptions(dropdown, REASONING_EFFORTS);
+
+            dropdown
+              .setValue(this.plugin.currentPreset.reasoningEffort ?? "")
+              .onChange(async (value) => {
+                this.plugin.currentPreset.reasoningEffort = isReasoningEffort(
+                  value,
+                )
+                  ? value
+                  : undefined;
+                await this.saveSettings();
+              });
           })
-          .setPlaceholder("Custom prompt"),
-      );
+          .addExtraButton((button) =>
+            button
+              .setIcon("refresh-cw")
+              .setTooltip("Refresh provider models")
+              .onClick(refreshProviderModels),
+          );
+        void refreshProviderModels();
+      },
+    };
 
-    new Setting(containerEl)
-      .setName("Global prompt options (advanced)")
-      .setHeading();
+    const project: SettingsRow = {
+      name: "📁 Project ID (optional)",
+      desc: "Some providers require a project identifier for billing or organization purposes. Leave empty if not required.",
+      render: (setting) => {
+        setting.addText((text) =>
+          text
+            .setValue(this.plugin.currentPreset.project)
+            .onChange(async (value) => {
+              this.plugin.currentPreset.project = value;
+              await this.saveSettings();
+            })
+            .setPlaceholder("Optional project ID"),
+        );
+      },
+    };
 
-    containerEl.createEl("p", {
-      text: "These defaults apply to all prompts. To override a specific prompt, add the corresponding file property to its frontmatter (e.g. llm-shortcut-selection-mode: selection-only).",
-      cls: "setting-item-description",
-    });
+    const testPreset: SettingsRow = {
+      name: "Test current preset",
+      desc: "Send the fixed prompt 'Reply only with OK.' to this provider.",
+      render: (setting) => {
+        setting.addButton((button) =>
+          button.setButtonText("Test").onClick(async () => {
+            this.presetTestAbortController?.abort();
+            const abortController = new AbortController();
+            this.presetTestAbortController = abortController;
+            const presetName = this.plugin.currentPreset.name;
+            button.setDisabled(true).setButtonText("Testing...");
+            try {
+              await this.plugin.testCurrentPreset(abortController.signal);
+              new Notice(`Preset "${presetName}" responded successfully.`);
+            } catch (error) {
+              if (!(error instanceof AbortError)) {
+                showErrorNotification(mapLlmErrorToReadable(error));
+              }
+            } finally {
+              if (this.presetTestAbortController === abortController) {
+                this.presetTestAbortController = undefined;
+              }
+              button.setDisabled(false).setButtonText("Test");
+            }
+          }),
+        );
+      },
+    };
 
-    for (const definition of PROMPT_OPTION_DEFINITIONS) {
-      const setting = new Setting(containerEl)
-        .setName(definition.settingName)
-        .setDesc(definition.settingDesc);
+    const promptLibrary: SettingsRow = {
+      name: "📚 Prompt library folder",
+      desc: "The folder in your vault where prompt files are stored. Commands will be automatically generated from this directory structure.",
+      render: (setting) => {
+        setting.addText((text) =>
+          text
+            .setValue(this.plugin.settings?.promptLibraryDirectory || "")
+            .onChange(async (value) => {
+              this.plugin.settings.promptLibraryDirectory = value;
+              await this.saveSettings();
+            })
+            .setPlaceholder("_prompts"),
+        );
+      },
+    };
 
-      definition.renderForSettings(
-        setting,
-        () => this.plugin.settings.globalPromptOptions,
-        async (options) => {
-          this.plugin.settings.globalPromptOptions = options;
-          await this.plugin.saveSettings();
-        },
-      );
+    const commandLabel: SettingsRow = {
+      name: "📝 Command label",
+      desc: "The label used for the custom prompt command in the command palette and modal header.",
+      render: (setting) => {
+        setting.addText((text) =>
+          text
+            .setValue(
+              this.plugin.settings?.customPromptCommandLabel || "Custom prompt",
+            )
+            .onChange(async (value) => {
+              this.plugin.settings.customPromptCommandLabel = value;
+              await this.saveSettings();
+            })
+            .setPlaceholder("Custom prompt"),
+        );
+      },
+    };
+
+    const promptDefaults = PROMPT_OPTION_DEFINITIONS.map(
+      (definition): SettingsRow => ({
+        name: definition.settingName,
+        desc: definition.settingDesc,
+        render: (setting) =>
+          definition.renderForSettings(
+            setting,
+            () => this.plugin.settings.globalPromptOptions,
+            (options) => {
+              this.plugin.settings.globalPromptOptions = options;
+              void this.saveSettings();
+            },
+          ),
+      }),
+    );
+    return [
+      {
+        type: "group",
+        heading: "LLM presets",
+        items: [currentPreset, presetName],
+      },
+      {
+        type: "group",
+        heading: "Provider configuration",
+        items: [apiKey, baseUrl, model, reasoningEffort, project, testPreset],
+      },
+      {
+        type: "group",
+        heading: "Prompt library",
+        items: [promptLibrary, commandLabel],
+      },
+      { type: "group", heading: "Prompt defaults", items: promptDefaults },
+    ];
+  }
+
+  private async saveSettings(): Promise<void> {
+    try {
+      await this.plugin.saveSettings();
+    } catch (error) {
+      showErrorNotification({
+        title: "Could not save settings",
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
     }
   }
 
   override hide(): void {
+    this.clearPendingRequests();
+    super.hide();
+  }
+
+  private clearPendingRequests(): void {
     this.presetTestAbortController?.abort();
     this.presetTestAbortController = undefined;
     this.cancelReasoningSupportRefresh();
-    super.hide();
   }
 
   private cancelReasoningSupportRefresh(): void {
     this.reasoningSupportLookupId += 1;
-    if (this.reasoningSupportRefreshTimer) {
-      clearTimeout(this.reasoningSupportRefreshTimer);
-      this.reasoningSupportRefreshTimer = undefined;
-    }
+    this.cancelRefreshTimer?.();
+    this.cancelRefreshTimer = undefined;
   }
 
   private showModelCatalogStatus(
@@ -426,7 +502,9 @@ export class SettingTab extends PluginSettingTab {
 
     if (result.status === "success") {
       if (!model) {
-        setting.setDesc("Select a provider model or enter a custom model name.");
+        setting.setDesc(
+          "Select a provider model or enter a custom model name.",
+        );
       } else if (result.models.some(({ id }) => id === model)) {
         setting.setDesc("Model found in provider catalog.");
         setting.descEl.addClass(styles.statusSuccess!);
@@ -453,13 +531,10 @@ export class SettingTab extends PluginSettingTab {
     datalist: HTMLDataListElement,
     modelIds: readonly string[],
   ): void {
-    const fragment = document.createDocumentFragment();
+    datalist.empty();
     for (const modelId of [...modelIds].sort()) {
-      const option = document.createElement("option");
-      option.value = modelId;
-      fragment.append(option);
+      datalist.createEl("option", { value: modelId });
     }
-    datalist.replaceChildren(fragment);
   }
 
   private showReasoningSupport(

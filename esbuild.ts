@@ -1,3 +1,4 @@
+import process from "node:process";
 import { context } from "esbuild";
 import { RenameFilePlugin } from "./config/rename-file-esbuild-plugin.ts";
 

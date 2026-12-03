@@ -1,10 +1,29 @@
 import json from "@eslint/json";
 import markdown from "@eslint/markdown";
+import obsidianmd from "eslint-plugin-obsidianmd";
 import { defineConfig } from "eslint/config";
-import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  tseslint.configs.recommended,
+  ...obsidianmd.configs.recommendedWithLocalesEn,
+  {
+    name: "Node build and release scripts",
+    files: ["config/rename-file-esbuild-plugin.ts", "config/update-versions.mjs"],
+    rules: { "obsidianmd/no-nodejs-modules": "off" },
+  },
+  {
+    files: ["**/*.ts"],
+    languageOptions: {
+      parserOptions: { projectService: true },
+    },
+  },
+  {
+    files: ["src/**/*.ts"],
+    ignores: ["**/*.spec.ts", "**/*.d.ts"],
+    rules: {
+      "@typescript-eslint/require-await": "error",
+      "obsidianmd/ui/sentence-case": "warn",
+    },
+  },
   {
     files: ["**/*.json"],
     plugins: { json },
@@ -12,7 +31,7 @@ export default defineConfig([
     extends: ["json/recommended"],
   },
   {
-    files: ["**/*.jsonc"],
+    files: ["**/*.jsonc", "tsconfig.json"],
     plugins: { json },
     language: "json/jsonc",
     extends: ["json/recommended"],
@@ -24,6 +43,6 @@ export default defineConfig([
     extends: ["markdown/recommended"],
   },
   {
-    ignores: ["tsconfig.json", "package-lock.json", "main.js"],
+    ignores: ["package-lock.json", "main.js"],
   },
 ]);

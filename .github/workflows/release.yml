@@ -22,13 +22,15 @@ jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
+      id-token: write
+      attestations: write
       contents: write
       issues: write
       pull-requests: write
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
@@ -39,7 +41,7 @@ jobs:
           git config --global user.name "github-actions[bot]"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: "npm"
@@ -59,6 +61,15 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Attest the JavaScript and stylesheet
+        if: ${{ !inputs.dry_run }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            main.js
+            styles.css
+          create-storage-record: false
+
       - name: Create Release
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
@@ -69,3 +80,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_ENV: production
+
+      - name: Verify the published assets
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release_tag=$(git describe --tags --exact-match HEAD)
+          download_dir=$(mktemp -d)
+          gh release download "$release_tag" --pattern main.js --pattern styles.css --dir "$download_dir"
+          for asset in main.js styles.css; do
+            cmp "$asset" "$download_dir/$asset"
+            gh attestation verify "$download_dir/$asset" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          done
