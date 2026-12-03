@@ -36,10 +36,11 @@ export type OpenAiRequestSection = keyof typeof OPEN_AI_REQUEST_SECTIONS;
 
 export function createOpenAiRequestMessages(
   sectionsContent: Record<OpenAiRequestSection, string>,
+  instructionRole: "system" | "developer" = "developer",
 ): ChatCompletionMessageParam[] {
   return getObjectEntries(OPEN_AI_REQUEST_SECTIONS).map(
     ([section, { role, title }]) => ({
-      role,
+      role: section === "internalSystemPrompt" ? instructionRole : role,
       content: `# ${title}:\n\n` + sectionsContent[section],
     }),
   );

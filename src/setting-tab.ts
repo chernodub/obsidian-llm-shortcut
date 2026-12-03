@@ -1,7 +1,9 @@
 import {
   App,
+  ButtonComponent,
   DropdownComponent,
   Notice,
+  Platform,
   PluginSettingTab,
   requireApiVersion,
   Setting,
@@ -14,6 +16,12 @@ import {
   type ProviderModelsResult,
 } from "./llm/get-model-reasoning-support";
 import { isReasoningEffort, REASONING_EFFORTS } from "./llm/reasoning-effort";
+import {
+  findLocalOllamaModel,
+  OLLAMA_BASE_URL,
+  OLLAMA_STARTER_MODEL,
+  OLLAMA_URL,
+} from "./llm/ollama";
 import LlmShortcutPlugin from "./main";
 import { PROMPT_OPTION_DEFINITIONS } from "./prompt/prompt-option-registry";
 import { createProviderPreset } from "./settings";
@@ -22,6 +30,8 @@ import { showErrorNotification } from "./ui/user-notifications";
 import { confirmPresetDeletion } from "./ui/confirm-preset-deletion";
 import { AbortError } from "./utils/abort-error";
 import { obsidianFetchAdapter } from "./utils/obsidian/obsidian-fetch-adapter";
+
+const CONNECT_TO_OLLAMA = "Connect to Ollama";
 
 interface SettingsGroup {
   type: "group";
@@ -165,6 +175,18 @@ export class SettingTab extends PluginSettingTab {
     };
 
     let presetDropdown: DropdownComponent | undefined;
+
+    const localOllama: SettingsRow = {
+      name: "Local AI with Ollama",
+      desc: "Connect to Ollama on this computer and select an installed chat model.",
+      render: (setting) => {
+        setting.addButton((button) =>
+          button
+            .setButtonText(CONNECT_TO_OLLAMA)
+            .onClick(() => this.connectToOllama(setting, button)),
+        );
+      },
+    };
 
     const currentPreset: SettingsRow = {
       name: "Current preset",
@@ -445,7 +467,11 @@ export class SettingTab extends PluginSettingTab {
       {
         type: "group",
         heading: "LLM presets",
-        items: [currentPreset, presetName],
+        items: [
+          ...(Platform.isDesktopApp ? [localOllama] : []),
+          currentPreset,
+          presetName,
+        ],
       },
       {
         type: "group",
@@ -459,6 +485,58 @@ export class SettingTab extends PluginSettingTab {
       },
       { type: "group", heading: "Prompt defaults", items: promptDefaults },
     ];
+  }
+
+  private async connectToOllama(
+    setting: Setting,
+    button: ButtonComponent,
+  ): Promise<void> {
+    button.setDisabled(true).setButtonText("Checking...");
+    const settings = this.plugin.settings;
+    const localPresets = settings.presets.filter(
+      (preset) => preset.providerUrl === OLLAMA_BASE_URL,
+    );
+    const preferred =
+      localPresets.find((preset) => preset.id === settings.currentPresetId) ??
+      localPresets[0];
+    let model: string | undefined;
+    try {
+      model = await findLocalOllamaModel(
+        obsidianFetchAdapter,
+        AbortSignal.timeout(10_000),
+        preferred?.model,
+      );
+    } catch {
+      setting.setDesc(
+        `Could not read models from ${OLLAMA_URL}. Start Ollama on this computer, then connect again.`,
+      );
+      return;
+    } finally {
+      button.setDisabled(false).setButtonText(CONNECT_TO_OLLAMA);
+    }
+    if (!button.buttonEl.isConnected) return;
+    if (!model) {
+      setting.setDesc(
+        `Ollama is running. In a terminal, run ollama pull ${OLLAMA_STARTER_MODEL}, then connect again.`,
+      );
+      return;
+    }
+
+    let preset = localPresets.find(
+      (candidate) => candidate.model === model && candidate.apiKey.trim(),
+    );
+    if (!preset) {
+      preset = {
+        ...createProviderPreset("Ollama"),
+        providerUrl: OLLAMA_BASE_URL,
+        model,
+        apiKey: "ollama",
+      };
+      settings.presets.push(preset);
+    }
+    settings.currentPresetId = preset.id;
+    this.refreshPresetControls();
+    await this.saveSettings();
   }
 
   private async saveSettings(): Promise<void> {
