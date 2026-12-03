@@ -27,7 +27,7 @@ export type ProviderModelsResult =
 type GetProviderModelsParams = {
   readonly baseUrl: string;
   readonly apiKey: string;
-  readonly fetch: typeof globalThis.fetch;
+  readonly fetch: typeof window.fetch;
 };
 
 export async function getModelReasoningSupport({
@@ -63,7 +63,7 @@ export async function getProviderModels({
   }
 
   const abortController = new AbortController();
-  const timeout = setTimeout(() => abortController.abort(), 10_000);
+  const timeout = window.setTimeout(() => abortController.abort(), 10_000);
   try {
     const response = await fetch(modelsUrl, {
       ...(apiKey
@@ -79,7 +79,7 @@ export async function getProviderModels({
   } catch {
     return { status: "unknown", reason: "lookup-failed" };
   } finally {
-    clearTimeout(timeout);
+    window.clearTimeout(timeout);
   }
 }
 

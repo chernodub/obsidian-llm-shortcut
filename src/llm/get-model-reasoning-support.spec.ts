@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getModelReasoningSupport,
   parseModelReasoningSupport,
@@ -6,7 +6,9 @@ import {
 } from "./get-model-reasoning-support";
 
 describe("getModelReasoningSupport", () => {
+  afterEach(() => vi.unstubAllGlobals());
   it("requests the provider models endpoint with authentication", async () => {
+    vi.stubGlobal("window", { setTimeout, clearTimeout });
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
       new Response(
         JSON.stringify({

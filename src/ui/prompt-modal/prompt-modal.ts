@@ -47,7 +47,7 @@ export class CustomPromptModal extends Modal {
       attr: { type: "button" },
     });
     if (!Platform.isMobile) {
-      this.submitButton.createEl("span", {
+      this.submitButton.createSpan({
         cls: "llm-shortcut-submit-shortcut",
         text: Platform.isMacOS ? "⌘ Enter" : "Ctrl+Enter",
         attr: { "aria-hidden": "true" },
