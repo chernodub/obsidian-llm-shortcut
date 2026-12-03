@@ -1,5 +1,7 @@
 import { ErrorNotificationOptions } from "../ui/user-notifications";
 
+export class IncompletePresetError extends Error {}
+
 function handleAuthenticationError(): ErrorNotificationOptions {
   return {
     title: "🔑 Authentication Error",
@@ -74,6 +76,10 @@ const STATUS_CODE_HANDLERS: Record<number, () => ErrorNotificationOptions> = {
 export function mapLlmErrorToReadable(
   error: unknown,
 ): ErrorNotificationOptions {
+  if (error instanceof IncompletePresetError) {
+    return { title: "Incomplete provider preset", message: error.message };
+  }
+
   if (isStatusCodeError(error)) {
     const status = error.status;
     if (status && STATUS_CODE_HANDLERS[status]) {

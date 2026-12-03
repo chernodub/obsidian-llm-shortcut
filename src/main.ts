@@ -10,7 +10,7 @@ import {
   TFile,
   TFolder,
 } from "obsidian";
-import { mapLlmErrorToReadable } from "./llm/error-handler";
+import { IncompletePresetError, mapLlmErrorToReadable } from "./llm/error-handler";
 import { LLMClient } from "./llm/llm-client";
 import { logger } from "./logger";
 import { parsePromptOptionsFromFileProperties } from "./prompt/parse-prompt-options-from-file-properties/parse-prompt-options-from-file-properties";
@@ -31,13 +31,11 @@ import { LoaderStrategy, LoaderStrategyFactory } from "./ui/loader-strategy";
 import { CustomPromptModal } from "./ui/prompt-modal/prompt-modal";
 import { showErrorNotification } from "./ui/user-notifications";
 import { AbortError } from "./utils/abort-error";
-import { assertExists } from "./utils/assertions/assert-exists";
 import { PLUGIN_NAME } from "./utils/constants";
 import { obsidianFetchAdapter } from "./utils/obsidian/obsidian-fetch-adapter";
 
 export default class LlmShortcutPlugin extends Plugin {
   public override settings: PluginSettings = createDefaultSettings();
-  private llmClient?: LLMClient;
   private readonly loaderStrategy: LoaderStrategy;
   private commands: Command[] = [];
   private eventRefs: EventRef[] = [];
@@ -56,8 +54,7 @@ export default class LlmShortcutPlugin extends Plugin {
   }
 
   public async testCurrentPreset(signal?: AbortSignal): Promise<void> {
-    const preset = { ...this.currentPreset };
-    await this.createLlmClient(preset).testConnection(signal);
+    await this.createLlmClient().testConnection(signal);
   }
 
   override async onload() {
@@ -67,7 +64,6 @@ export default class LlmShortcutPlugin extends Plugin {
     this.initSettingsTab();
     this.initCommands();
     this.initCustomPromptCommand();
-    this.loadAiClient();
     this.listenToPromptLibraryDirectoryChanges();
   }
 
@@ -256,8 +252,6 @@ export default class LlmShortcutPlugin extends Plugin {
     readonly userPromptParams: UserPromptParams;
     readonly editor: Editor;
   }): Promise<void> {
-    assertExists(this.llmClient, "LLM client is not initialized");
-
     if (this.abortController != null) {
       showErrorNotification({
         title:
@@ -295,7 +289,7 @@ export default class LlmShortcutPlugin extends Plugin {
     );
 
     try {
-      const responseStream = this.llmClient.getResponse({
+      const responseStream = this.createLlmClient().getResponse({
         userContentSelection,
         userPromptString,
         userPromptOptions,
@@ -401,11 +395,19 @@ export default class LlmShortcutPlugin extends Plugin {
     );
   }
 
-  private loadAiClient() {
-    this.llmClient = this.createLlmClient(this.currentPreset);
-  }
+  private createLlmClient(): LLMClient {
+    const preset = this.currentPreset;
+    if (!preset.apiKey.trim()) {
+      throw new IncompletePresetError(
+        `Enter an API key for "${preset.name}" in LLM Shortcut settings.`,
+      );
+    }
+    if (!preset.model.trim()) {
+      throw new IncompletePresetError(
+        `Enter a model name for "${preset.name}" in LLM Shortcut settings.`,
+      );
+    }
 
-  private createLlmClient(preset: ProviderPreset): LLMClient {
     return new LLMClient(
       {
         apiKey: preset.apiKey,
@@ -432,7 +434,6 @@ export default class LlmShortcutPlugin extends Plugin {
   }
 
   async saveSettings() {
-    this.loadAiClient();
     this.pendingSettingsSnapshot = clonePluginSettings(this.settings);
 
     do {
