@@ -1,4 +1,5 @@
 import { App, Modal, Platform } from "obsidian";
+import { showErrorNotification } from "../user-notifications";
 import { logger } from "../../logger";
 import "./prompt-modal.css";
 
@@ -57,7 +58,7 @@ export class CustomPromptModal extends Modal {
       );
     }
     this.submitButton.addEventListener("click", () => {
-      this.handleSubmit();
+      void this.handleSubmit();
     });
   }
 
@@ -92,7 +93,7 @@ export class CustomPromptModal extends Modal {
   private handleTextareaKeydown = (evt: KeyboardEvent) => {
     if (evt.key === "Enter" && (evt.ctrlKey || evt.metaKey)) {
       evt.preventDefault();
-      this.handleSubmit();
+      void this.handleSubmit();
     } else if (evt.key === "Escape") {
       evt.preventDefault();
       this.close();
@@ -115,6 +116,10 @@ export class CustomPromptModal extends Modal {
     try {
       await this.handler(userPrompt);
     } catch (error) {
+      showErrorNotification({
+        title: "Could not run the custom prompt",
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
       logger.error("Unexpected error in custom prompt modal:", error);
     }
   }

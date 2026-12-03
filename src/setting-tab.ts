@@ -108,7 +108,7 @@ export class SettingTab extends PluginSettingTab {
       if (shouldClearEffort && clearUnsupportedEffort) {
         this.plugin.currentPreset.reasoningEffort = undefined;
         dropdown.setValue("");
-        await this.plugin.saveSettings();
+        await this.saveSettings();
       }
     };
 
@@ -180,7 +180,7 @@ export class SettingTab extends PluginSettingTab {
               .onChange(async (value) => {
                 this.plugin.settings.currentPresetId = value;
                 this.refreshPresetControls();
-                await this.plugin.saveSettings();
+                await this.saveSettings();
               });
           })
           .addExtraButton((button) =>
@@ -200,7 +200,7 @@ export class SettingTab extends PluginSettingTab {
                 this.plugin.settings.presets.push(preset);
                 this.plugin.settings.currentPresetId = preset.id;
                 this.refreshPresetControls();
-                await this.plugin.saveSettings();
+                await this.saveSettings();
               }),
           )
           .addExtraButton((button) =>
@@ -219,7 +219,7 @@ export class SettingTab extends PluginSettingTab {
                 this.plugin.settings.currentPresetId =
                   this.plugin.settings.presets[0]!.id;
                 this.refreshPresetControls();
-                await this.plugin.saveSettings();
+                await this.saveSettings();
               }),
           );
       },
@@ -238,7 +238,7 @@ export class SettingTab extends PluginSettingTab {
                 presetDropdown?.selectEl.options ?? [],
               ).find(({ value }) => value === this.plugin.currentPreset.id);
               if (option) option.text = this.plugin.currentPreset.name;
-              await this.plugin.saveSettings();
+              await this.saveSettings();
             })
             .setPlaceholder("Preset name"),
         );
@@ -255,7 +255,7 @@ export class SettingTab extends PluginSettingTab {
             .onChange(async (value) => {
               this.plugin.currentPreset.apiKey = value;
               scheduleProviderModelsRefresh();
-              await this.plugin.saveSettings();
+              await this.saveSettings();
             });
           text.inputEl.type = "password";
           text.inputEl.placeholder = "sk-... or your provider's API key format";
@@ -273,7 +273,7 @@ export class SettingTab extends PluginSettingTab {
             .onChange(async (value) => {
               this.plugin.currentPreset.providerUrl = value;
               scheduleProviderModelsRefresh();
-              await this.plugin.saveSettings();
+              await this.saveSettings();
             })
             .setPlaceholder("https://api.openai.com/v1"),
         );
@@ -296,7 +296,7 @@ export class SettingTab extends PluginSettingTab {
               if (providerModelsResult) {
                 await applyProviderModels(providerModelsResult, false);
               }
-              await this.plugin.saveSettings();
+              await this.saveSettings();
             })
             .setPlaceholder("gpt-4 or your preferred model");
           text.inputEl.setAttribute("list", suggestions.id);
@@ -328,7 +328,7 @@ export class SettingTab extends PluginSettingTab {
                 )
                   ? value
                   : undefined;
-                await this.plugin.saveSettings();
+                await this.saveSettings();
               });
           })
           .addExtraButton((button) =>
@@ -350,7 +350,7 @@ export class SettingTab extends PluginSettingTab {
             .setValue(this.plugin.currentPreset.project)
             .onChange(async (value) => {
               this.plugin.currentPreset.project = value;
-              await this.plugin.saveSettings();
+              await this.saveSettings();
             })
             .setPlaceholder("project-id or leave empty"),
         );
@@ -395,7 +395,7 @@ export class SettingTab extends PluginSettingTab {
             .setValue(this.plugin.settings?.promptLibraryDirectory || "")
             .onChange(async (value) => {
               this.plugin.settings.promptLibraryDirectory = value;
-              await this.plugin.saveSettings();
+              await this.saveSettings();
             })
             .setPlaceholder("_prompts"),
         );
@@ -413,7 +413,7 @@ export class SettingTab extends PluginSettingTab {
             )
             .onChange(async (value) => {
               this.plugin.settings.customPromptCommandLabel = value;
-              await this.plugin.saveSettings();
+              await this.saveSettings();
             })
             .setPlaceholder("Custom prompt"),
         );
@@ -428,9 +428,9 @@ export class SettingTab extends PluginSettingTab {
           definition.renderForSettings(
             setting,
             () => this.plugin.settings.globalPromptOptions,
-            async (options) => {
+            (options) => {
               this.plugin.settings.globalPromptOptions = options;
-              await this.plugin.saveSettings();
+              void this.saveSettings();
             },
           ),
       }),
@@ -453,6 +453,17 @@ export class SettingTab extends PluginSettingTab {
       },
       { type: "group", heading: "Prompt defaults", items: promptDefaults },
     ];
+  }
+
+  private async saveSettings(): Promise<void> {
+    try {
+      await this.plugin.saveSettings();
+    } catch (error) {
+      showErrorNotification({
+        title: "Could not save settings",
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
   }
 
   override hide(): void {
