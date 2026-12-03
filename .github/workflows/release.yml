@@ -90,5 +90,6 @@ jobs:
           download_dir=$(mktemp -d)
           gh release download "$release_tag" --pattern main.js --pattern styles.css --dir "$download_dir"
           for asset in main.js styles.css; do
+            cmp "$asset" "$download_dir/$asset"
             gh attestation verify "$download_dir/$asset" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
           done
