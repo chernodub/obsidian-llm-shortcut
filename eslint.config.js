@@ -1,5 +1,6 @@
 import json from "@eslint/json";
 import markdown from "@eslint/markdown";
+import obsidianmd from "eslint-plugin-obsidianmd";
 import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
@@ -8,11 +9,20 @@ export default defineConfig([
   {
     files: ["src/**/*.ts"],
     ignores: ["**/*.spec.ts", "**/*.d.ts"],
+    plugins: { obsidianmd },
     languageOptions: { parserOptions: { projectService: true } },
     rules: {
       "@typescript-eslint/no-floating-promises": "error",
-      "@typescript-eslint/no-misused-promises": "error",
       "@typescript-eslint/require-await": "error",
+      "obsidianmd/no-misused-promises": "error",
+      "obsidianmd/no-global-this": "error",
+      "obsidianmd/no-nodejs-modules": "error",
+      "obsidianmd/no-unsupported-api": "error",
+      "obsidianmd/prefer-create-el": "error",
+      "obsidianmd/prefer-window-timers": "error",
+      "obsidianmd/settings-tab/no-problematic-settings-headings": "error",
+      "no-alert": "error",
+      "no-console": ["error", { allow: ["debug", "error"] }],
     },
   },
   {
