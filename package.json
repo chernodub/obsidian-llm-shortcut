@@ -27,13 +27,13 @@
     "@release-it/bumper": "^8.0.0",
     "@types/node": "^24.13.3",
     "esbuild": "^0.28.2",
-    "eslint": "^10.9.1",
+    "eslint": "^10.16.0",
     "globals": "^17.11.0",
     "obsidian": "^1.13.1",
     "prettier": "^3.9.6",
     "release-it": "^21.0.2",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.68.0",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^4.1.11"
   },
   "dependencies": {
