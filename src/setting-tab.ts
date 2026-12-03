@@ -234,7 +234,7 @@ export class SettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName("🌐 Base URL")
       .setDesc(
-        "Opening settings, switching presets, or changing the URL or key fetches the model list from this address using the configured key.",
+        "The plugin fetches the model list from this address when you open settings, switch presets, or edit the URL or key. With a blank URL, prompts and preset tests go to OpenAI.",
       )
       .addText((text) =>
         text

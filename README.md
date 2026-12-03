@@ -40,7 +40,7 @@ Requires Obsidian 1.8.7 or later and an OpenAI-compatible provider.
 
 ## 2-minute quick start
 
-**What your provider receives.** A prompt command sends the prompt text and, by default, the entire active note to the preset's base URL, even when you select one paragraph. To send only the selected note text, set both [context sizes](#context-for-llm) to 0 for that prompt.
+**What your provider receives.** A prompt command sends the prompt text and, by default, the entire active note to the preset's base URL, even when you select one paragraph. With a blank base URL, prompts and preset tests go to OpenAI at `https://api.openai.com/v1`. To send only the selected note text, set both [context sizes](#context-for-llm) to 0 for that prompt.
 
 Opening configured plugin settings, switching presets, or editing the base URL or API key fetches the provider's model list using the configured key. You can also refresh the list manually. Testing a preset sends the fixed prompt `Reply only with OK.` The plugin saves each preset's API key in plain text in its `data.json` file under the vault's configuration folder.
 
