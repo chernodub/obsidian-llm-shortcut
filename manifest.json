@@ -1,7 +1,7 @@
 {
   "id": "llm-shortcut",
   "name": "LLM Shortcut",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "minAppVersion": "1.8.7",
   "description": "Provides a way to create shortcuts for commands powered by LLM capabilities.",
   "author": "chernodubv",
