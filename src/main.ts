@@ -34,10 +34,13 @@ import { AbortError } from "./utils/abort-error";
 import { PLUGIN_NAME } from "./utils/constants";
 import { obsidianFetchAdapter } from "./utils/obsidian/obsidian-fetch-adapter";
 
+const MAX_RECENT_PROMPTS = 20;
+
 export default class LlmShortcutPlugin extends Plugin {
   public override settings: PluginSettings = createDefaultSettings();
   private readonly loaderStrategy: LoaderStrategy;
   private commands: Command[] = [];
+  private recentPrompts: string[] = [];
   private eventRefs: EventRef[] = [];
   private abortController: AbortController | undefined;
   private pendingSettingsSnapshot: PluginSettings | undefined;
@@ -485,6 +488,7 @@ export default class LlmShortcutPlugin extends Plugin {
               editor,
             }),
           userPromptName,
+          this.recentPrompts,
         ).open();
       },
     };
@@ -502,6 +506,11 @@ export default class LlmShortcutPlugin extends Plugin {
     userPromptString: string;
     editor: Editor;
   }) {
+    this.recentPrompts = [
+      userPromptString,
+      ...this.recentPrompts.filter((prompt) => prompt !== userPromptString),
+    ].slice(0, MAX_RECENT_PROMPTS);
+
     await this.processLlmRequest({
       userPromptParams: {
         userPromptName,

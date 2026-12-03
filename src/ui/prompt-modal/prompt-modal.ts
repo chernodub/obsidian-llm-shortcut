@@ -1,6 +1,6 @@
-import { App, Modal, Platform } from "obsidian";
-import { showErrorNotification } from "../user-notifications";
+import { App, Modal, Platform, setIcon } from "obsidian";
 import { logger } from "../../logger";
+import { showErrorNotification } from "../user-notifications";
 import "./prompt-modal.css";
 
 const MODAL_CLASS = "llm-shortcut-prompt-modal";
@@ -13,6 +13,7 @@ export class CustomPromptModal extends Modal {
     app: App,
     private readonly handler: (text: string) => Promise<void>,
     private readonly heading: string = "LLM Shortcut",
+    private readonly recentPrompts: readonly string[] = [],
   ) {
     super(app);
     this.setTitle(this.heading);
@@ -25,7 +26,87 @@ export class CustomPromptModal extends Modal {
     this.modalEl.addClass(MODAL_CLASS);
 
     this.createForm(contentEl);
+    if (this.recentPrompts.length > 0) this.createHistoryList(contentEl);
     this.createFooter(contentEl);
+  }
+
+  private createHistoryList(contentEl: HTMLElement) {
+    const section = contentEl.createDiv({ cls: "llm-shortcut-history" });
+    const header = section.createDiv({ cls: "llm-shortcut-history-header" });
+    header.createEl("h3", { text: "Recent prompts" });
+    const hint = "↑ ↓ to browse · Enter to use";
+    if (!Platform.isMobile) header.createSpan({ text: hint });
+
+    const list = section.createDiv({
+      cls: "llm-shortcut-history-list",
+      attr: {
+        role: "listbox",
+        "aria-label": "Recent prompts",
+        "aria-description":
+          "Use the arrow keys to browse. Press Enter to edit a prompt.",
+      },
+    });
+    let activeOption: HTMLButtonElement;
+    const options: HTMLButtonElement[] = this.recentPrompts.map(
+      (prompt, index) => {
+        const option = list.createEl("button", {
+          attr: {
+            type: "button",
+            role: "option",
+            "aria-selected": index === 0,
+          },
+        });
+        option.tabIndex = index === 0 ? 0 : -1;
+        if (index === 0) activeOption = option;
+        option.createSpan({ cls: "llm-shortcut-history-text", text: prompt });
+        setIcon(
+          option.createSpan({ attr: { "aria-hidden": "true" } }),
+          "corner-up-left",
+        );
+        option.addEventListener("focus", () => {
+          activeOption.tabIndex = -1;
+          activeOption.setAttribute("aria-selected", "false");
+          activeOption = option;
+          option.tabIndex = 0;
+          option.setAttribute("aria-selected", "true");
+        });
+        option.addEventListener("keydown", (evt) => {
+          let nextIndex: number;
+          switch (evt.key) {
+            case "Enter":
+            case " ":
+              evt.preventDefault();
+              evt.stopPropagation();
+              option.click();
+              return;
+            case "ArrowUp":
+              nextIndex = index - 1;
+              break;
+            case "ArrowDown":
+              nextIndex = index + 1;
+              break;
+            case "Home":
+              nextIndex = 0;
+              break;
+            case "End":
+              nextIndex = options.length - 1;
+              break;
+            default:
+              return;
+          }
+          evt.preventDefault();
+          evt.stopPropagation();
+          options[nextIndex]?.focus();
+        });
+        option.addEventListener("click", () => {
+          if (!this.textareaEl) return;
+          this.textareaEl.value = prompt;
+          this.textareaEl.focus();
+          this.textareaEl.setSelectionRange(prompt.length, prompt.length);
+        });
+        return option;
+      },
+    );
   }
 
   private createFooter(contentEl: HTMLElement) {
@@ -71,7 +152,9 @@ export class CustomPromptModal extends Modal {
       },
     });
     this.textareaEl.addEventListener("keydown", this.handleTextareaKeydown);
-    this.textareaEl.focus();
+    if (!Platform.isMobile || this.recentPrompts.length === 0) {
+      this.textareaEl.focus();
+    }
   }
 
   override onClose() {
