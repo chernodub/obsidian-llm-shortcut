@@ -115,7 +115,7 @@ export default class LlmShortcutPlugin extends Plugin {
     this.addSettingTab(new SettingTab(this.app, this));
   }
 
-  private async initCommands() {
+  private initCommands() {
     logger.debug("Initializing commands");
     const file = this.app.vault.getAbstractFileByPath(
       this.settings.promptLibraryDirectory,
@@ -137,7 +137,7 @@ export default class LlmShortcutPlugin extends Plugin {
     this.commands = [];
   }
 
-  private async recurseOverAbstractFile(
+  private recurseOverAbstractFile(
     file: TAbstractFile,
     prevPath: string[],
   ) {
@@ -459,13 +459,13 @@ export default class LlmShortcutPlugin extends Plugin {
       this.pendingSettingsSnapshot = undefined;
       await this.saveData(snapshot);
     }
-    if (!this.isUnloaded) await this.reinitializeCommands();
+    if (!this.isUnloaded) this.reinitializeCommands();
   }
 
-  private async reinitializeCommands() {
+  private reinitializeCommands() {
     logger.debug("Reinitializing commands");
     this.destroyCommands();
-    await this.initCommands();
+    this.initCommands();
     this.initCustomPromptCommand();
   }
 
