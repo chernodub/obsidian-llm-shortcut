@@ -22,6 +22,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
+      id-token: write
+      attestations: write
       contents: write
       issues: write
       pull-requests: write
@@ -59,6 +61,15 @@ jobs:
       - name: Run tests
         run: npm test
 
+      - name: Attest the JavaScript and stylesheet
+        if: ${{ !inputs.dry_run }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            main.js
+            styles.css
+          create-storage-record: false
+
       - name: Create Release
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
@@ -69,3 +80,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_ENV: production
+
+      - name: Verify the published assets
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release_tag=$(git describe --tags --exact-match HEAD)
+          download_dir=$(mktemp -d)
+          gh release download "$release_tag" --pattern main.js --pattern styles.css --dir "$download_dir"
+          for asset in main.js styles.css; do
+            gh attestation verify "$download_dir/$asset" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+          done
