@@ -5,20 +5,29 @@ import { AbortError } from "../abort-error";
  * Adapter for fetch that uses obsidian's requestUrl under the hood.
  * Plugin creators are supposed to use requestUrl to avoid CORS issues and things like that.
  */
-export const obsidianFetchAdapter: typeof fetch = async (url, options) => {
-  if (options?.signal?.aborted) {
+export const obsidianFetchAdapter: typeof fetch = async (input, options) => {
+  const request = new Request(input, options);
+  const { signal } = request;
+  if (signal.aborted) {
+    throw new AbortError();
+  }
+
+  const body = request.body === null
+    ? undefined
+    : await requestWithAbort(request.arrayBuffer(), signal);
+  if (signal.aborted) {
     throw new AbortError();
   }
 
   const response = await requestWithAbort(
     requestUrl({
-      url: url.toString(),
-      method: options?.method ?? "GET",
-      headers: mapHeaders(options?.headers),
-      body: options?.body?.toString() ?? "",
+      url: request.url,
+      method: request.method,
+      headers: Object.fromEntries(request.headers.entries()),
+      ...(body === undefined ? {} : { body }),
       throw: false,
     }),
-    options?.signal,
+    signal,
   );
 
   return new Response(response.text, {
@@ -29,12 +38,8 @@ export const obsidianFetchAdapter: typeof fetch = async (url, options) => {
 
 async function requestWithAbort<T>(
   request: Promise<T>,
-  signal?: AbortSignal | null,
+  signal: AbortSignal,
 ): Promise<T> {
-  if (!signal) {
-    return request;
-  }
-
   if (signal.aborted) {
     throw new AbortError();
   }
@@ -54,14 +59,4 @@ async function requestWithAbort<T>(
       signal.removeEventListener("abort", rejectOnAbort);
     }
   }
-}
-
-function mapHeaders(headers: HeadersInit | undefined): Record<string, string> {
-  if (headers instanceof Headers) {
-    return Object.fromEntries(headers.entries());
-  } else if (Array.isArray(headers)) {
-    return Object.fromEntries(headers);
-  }
-
-  return {};
 }

@@ -1,8 +1,6 @@
-import { FrontMatterCache } from "obsidian";
 import {
   ALL_PROMPT_RESPONSE_PROCESSING_MODES,
   DEFAULT_PROMPT_OPTIONS,
-  PromptResponseProcessingMode,
   PromptOptions,
 } from "../user-prompt-options";
 
@@ -15,8 +13,14 @@ export const CONTEXT_SIZE_AFTER_PROP_NAME = "llm-shortcut-context-size-after";
 export const PROMPT_RESPONSE_PROCESSING_MODE_PROP_NAME =
   "llm-shortcut-prompt-response-processing-mode";
 
+function describeProperty(value: unknown): string {
+  return typeof value === "object" && value !== null
+    ? Object.prototype.toString.call(value)
+    : String(value);
+}
+
 function parseNumericFileProperty(
-  fileProperties: FrontMatterCache,
+  fileProperties: Record<string, unknown>,
   propertyName: string,
 ): number | undefined {
   const value = fileProperties[propertyName];
@@ -27,7 +31,7 @@ function parseNumericFileProperty(
 
   if (typeof value !== "string") {
     throw new Error(
-      `Invalid prompt file property=[${propertyName}] unknown value type [${value}]`,
+      `Invalid prompt file property=[${propertyName}] unknown value type [${describeProperty(value)}]`,
     );
   }
 
@@ -48,7 +52,7 @@ function parseNumericFileProperty(
 }
 
 export function parsePromptOptionsFromFileProperties(
-  fileProperties: FrontMatterCache,
+  fileProperties: Record<string, unknown>,
 ): PromptOptions {
   let shouldHandleSelectionOnly: true | undefined;
   const shouldHandleSelectionOnlyValue =
@@ -60,25 +64,17 @@ export function parsePromptOptionsFromFileProperties(
     shouldHandleSelectionOnly = true;
   } else {
     throw new Error(
-      `Invalid prompt file property=[${SELECTION_MODE_PROP_NAME}] value should be [${SELECTION_ONLY_PROP_VALUE}], but got [${shouldHandleSelectionOnlyValue}]`,
+      `Invalid prompt file property=[${SELECTION_MODE_PROP_NAME}] value should be [${SELECTION_ONLY_PROP_VALUE}], but got [${describeProperty(shouldHandleSelectionOnlyValue)}]`,
     );
   }
 
-  let promptResponseProcessingMode: PromptResponseProcessingMode | undefined;
-  const promptResponseProcessingModeValue =
-    fileProperties[PROMPT_RESPONSE_PROCESSING_MODE_PROP_NAME];
-  if (promptResponseProcessingModeValue === undefined) {
-    promptResponseProcessingMode =
-      DEFAULT_PROMPT_OPTIONS.promptResponseProcessingMode;
-  } else if (
-    ALL_PROMPT_RESPONSE_PROCESSING_MODES.includes(
-      promptResponseProcessingModeValue,
-    )
-  ) {
-    promptResponseProcessingMode = promptResponseProcessingModeValue;
-  } else {
+  const mode = fileProperties[PROMPT_RESPONSE_PROCESSING_MODE_PROP_NAME];
+  const promptResponseProcessingMode = mode === undefined
+    ? DEFAULT_PROMPT_OPTIONS.promptResponseProcessingMode
+    : ALL_PROMPT_RESPONSE_PROCESSING_MODES.find((option) => option === mode);
+  if (mode !== undefined && promptResponseProcessingMode === undefined) {
     throw new Error(
-      `Invalid prompt file property=[${PROMPT_RESPONSE_PROCESSING_MODE_PROP_NAME}] value should be one of the values [${[...ALL_PROMPT_RESPONSE_PROCESSING_MODES.values()]}], but got [${promptResponseProcessingModeValue}]`,
+      `Invalid prompt file property=[${PROMPT_RESPONSE_PROCESSING_MODE_PROP_NAME}] value should be one of the values [${ALL_PROMPT_RESPONSE_PROCESSING_MODES.join(",")}], but got [${describeProperty(mode)}]`,
     );
   }
 

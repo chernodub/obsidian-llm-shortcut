@@ -5,8 +5,8 @@
   "main": "main.js",
   "scripts": {
     "test": "vitest",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix --max-warnings=0",
     "check": "tsc",
     "check:all": "npm run check && npm run lint && npm run test -- --run",
     "build": "node esbuild.ts",

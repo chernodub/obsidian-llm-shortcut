@@ -1,4 +1,4 @@
-import { App, Modal, Setting } from "obsidian";
+import { App, Modal, requireApiVersion, Setting } from "obsidian";
 
 class DeletePresetModal extends Modal {
   private confirmed = false;
@@ -17,15 +17,17 @@ class DeletePresetModal extends Modal {
       .addButton((button) =>
         button.setButtonText("Cancel").onClick(() => this.close()),
       )
-      .addButton((button) =>
-        button
-          .setButtonText("Delete")
-          .setWarning()
-          .onClick(() => {
-            this.confirmed = true;
-            this.close();
-          }),
-      );
+      .addButton((button) => {
+        if (requireApiVersion("1.13.0")) {
+          button.setDestructive();
+        } else {
+          button.buttonEl.addClass("mod-warning");
+        }
+        button.setButtonText("Delete").onClick(() => {
+          this.confirmed = true;
+          this.close();
+        });
+      });
   }
 
   override onClose(): void {

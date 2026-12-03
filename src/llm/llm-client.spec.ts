@@ -59,7 +59,7 @@ describe("LLMClient reasoning effort", () => {
 
     await requestResponse(client);
 
-    const request = createChatCompletion.mock.calls[0]?.[0];
+    const request: unknown = createChatCompletion.mock.calls[0]?.[0];
     expect(request).not.toHaveProperty("reasoning_effort");
   });
 

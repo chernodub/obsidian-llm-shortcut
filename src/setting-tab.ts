@@ -264,7 +264,7 @@ export class SettingTab extends PluginSettingTab {
               await this.saveSettings();
             });
           text.inputEl.type = "password";
-          text.inputEl.placeholder = "sk-... or your provider's API key format";
+          text.inputEl.placeholder = "Enter your provider's API key";
         });
       },
     };
@@ -304,7 +304,7 @@ export class SettingTab extends PluginSettingTab {
               }
               await this.saveSettings();
             })
-            .setPlaceholder("gpt-4 or your preferred model");
+            .setPlaceholder("Enter a model ID");
           text.inputEl.setAttribute("list", suggestions.id);
           text.inputEl.setAttribute("autocomplete", "off");
           text.inputEl.addEventListener("change", () => {
@@ -358,7 +358,7 @@ export class SettingTab extends PluginSettingTab {
               this.plugin.currentPreset.project = value;
               await this.saveSettings();
             })
-            .setPlaceholder("project-id or leave empty"),
+            .setPlaceholder("Optional project ID"),
         );
       },
     };
