@@ -19,6 +19,7 @@ import { PROMPT_OPTION_DEFINITIONS } from "./prompt/prompt-option-registry";
 import { createProviderPreset } from "./settings";
 import styles from "./setting-tab.module.css";
 import { showErrorNotification } from "./ui/user-notifications";
+import { confirmPresetDeletion } from "./ui/confirm-preset-deletion";
 import { AbortError } from "./utils/abort-error";
 import { obsidianFetchAdapter } from "./utils/obsidian/obsidian-fetch-adapter";
 
@@ -209,13 +210,18 @@ export class SettingTab extends PluginSettingTab {
               .setTooltip("Delete current preset")
               .setDisabled(this.plugin.settings.presets.length === 1)
               .onClick(async () => {
-                const presetName = this.plugin.currentPreset.name;
-                if (!window.confirm(`Delete preset "${presetName}"?`)) return;
-
-                const currentPresetId = this.plugin.settings.currentPresetId;
-                this.plugin.settings.presets = this.plugin.settings.presets.filter(
-                  ({ id }) => id !== currentPresetId,
-                );
+                const preset = this.plugin.currentPreset;
+                if (!(await confirmPresetDeletion(this.app, preset.name)))
+                  return;
+                if (
+                  this.plugin.settings.presets.length === 1 ||
+                  this.plugin.settings.currentPresetId !== preset.id
+                )
+                  return;
+                this.plugin.settings.presets =
+                  this.plugin.settings.presets.filter(
+                    ({ id }) => id !== preset.id,
+                  );
                 this.plugin.settings.currentPresetId =
                   this.plugin.settings.presets[0]!.id;
                 this.refreshPresetControls();
