@@ -2,30 +2,41 @@
 
 [![downloads shield](https://img.shields.io/badge/dynamic/json?logo=obsidian&color=%23483699&label=downloads&query=%24%5B%22llm-shortcut%22%5D.downloads&url=https%3A%2F%2Fraw.githubusercontent.com%2Fobsidianmd%2Fobsidian-releases%2Fmaster%2Fcommunity-plugin-stats.json)](https://www.obsidianstats.com/plugins/llm-shortcut)
 
-Turn Markdown prompt files into Obsidian commands.
+Run a prompt on selected text in Obsidian. Save the prompt as a Markdown note to use it again from the command palette.
 
-`LLM Shortcut` maps your prompt library folder to command palette entries, then runs the selected prompt against the active note using any OpenAI-compatible provider.
+## Set up local AI with Ollama
 
-## Why this plugin
+1. [Download Ollama](https://ollama.com/download) and open it on the computer where you use Obsidian. If you use the terminal version, run `ollama serve` and leave it running.
+2. In a terminal, run `ollama pull gemma3:1b` to download the model (806 MB).
+3. In Obsidian 1.8.7 or later, open **Settings → Community plugins → Browse**. Find **LLM Shortcut**, then click **Install** and **Enable**.
+4. Open **Settings → LLM Shortcut** and click **Connect to Ollama**. On first setup, the plugin selects `gemma3:1b` if installed. Click **Test** to get a response from the model on your computer.
 
-If you keep reusing prompts ("improve writing", "translate", "make this a bullet-list"), copy-paste gets tedious quickly.
+![Connect to Ollama in plugin settings and test the local model](docs/demos/ollama-setup.gif)
 
-This plugin lets you:
+## Try it on a packing list
 
-- keep prompts as plain `.md` files in your vault;
-- organize them in folders;
-- run them like native Obsidian commands.
+Create a folder named `_prompts` in your vault. Add a note called `Packing checklist.md` and paste this prompt into it:
 
-<img width="100%" alt="Commands from prompts showcase" src="https://github.com/user-attachments/assets/06297261-dce1-493b-a117-5ac6103487af" />
+```text
+Convert comma-separated items to task lines. Begin each line with "- [ ] ". Return only those lines.
 
-![ezgif-376a9b52f4d3e831](https://github.com/user-attachments/assets/841b9192-7f40-4039-85eb-1ceef12d1366)
+Example input: hat, boots
+Example output:
+- [ ] hat
+- [ ] boots
+```
 
+In another note, type `Passport, train tickets, phone charger` and select those words. Open the command palette and run **LLM Shortcut: Packing checklist**. The checkboxes replace the selected text.
 
-> I used OpenRouter's `google/gemini-3-flash-preview` for demo
+![Run the saved packing checklist command on three selected items](docs/demos/packing-checklist.gif)
 
-## Prerequisites
+## Use another provider
 
-Requires Obsidian 1.8.7 or later and an OpenAI-compatible provider.
+In plugin settings, add a preset and enter your provider's API key, OpenAI-compatible base URL, and model name. [OpenRouter setup example](./openrouter.ai.md)
+
+**What your provider receives.** A prompt command sends the prompt text and, by default, the entire active note to the preset's base URL, even when you select one paragraph. With a blank base URL, prompts and preset tests go to OpenAI at `https://api.openai.com/v1`. To send only the selected note text, set both [context sizes](#context-for-llm) to 0 for that prompt.
+
+Opening configured plugin settings, switching presets, or editing the base URL or API key fetches the provider's model list using the configured key. You can also refresh the list manually. Testing a preset sends the fixed prompt `Reply only with OK.` The plugin saves each preset's API key in plain text in its `data.json` file under the vault's configuration folder.
 
 ## Features
 
@@ -37,31 +48,6 @@ Requires Obsidian 1.8.7 or later and an OpenAI-compatible provider.
 - Provider capability checks that flag unsupported reasoning levels
 - Provider model autocomplete with support for custom model names
 - Multiple provider/model presets with a response test for the current preset
-
-## 2-minute quick start
-
-**What your provider receives.** A prompt command sends the prompt text and, by default, the entire active note to the preset's base URL, even when you select one paragraph. With a blank base URL, prompts and preset tests go to OpenAI at `https://api.openai.com/v1`. To send only the selected note text, set both [context sizes](#context-for-llm) to 0 for that prompt.
-
-Opening configured plugin settings, switching presets, or editing the base URL or API key fetches the provider's model list using the configured key. You can also refresh the list manually. Testing a preset sends the fixed prompt `Reply only with OK.` The plugin saves each preset's API key in plain text in its `data.json` file under the vault's configuration folder.
-
-1. Install `LLM Shortcut` from Community Plugins.
-2. Open plugin settings and fill:
-   - `🔑 API key`
-   - `🌐 Base URL` (example: `https://api.openai.com/v1`)
-   - `🤖 Model name` (example: `gpt-4.1-mini`)
-   - `🧠 Reasoning effort` (optional; available levels are checked against the selected model)
-3. Create a prompt folder (default: `_prompts`).
-4. Add a prompt file, for example `_prompts/Writing/Improve.md`:
-
-```md
-Improve the selected text.
-Keep the original meaning, but make it clearer and more concise.
-```
-
-5. Open any note, select text (or place cursor), then run command:
-   - `LLM Shortcut: Writing / Improve`
-
-> The better you are with the prompting, the better results you get, it's mostly on you :)
 
 ## Advanced prompt features
 

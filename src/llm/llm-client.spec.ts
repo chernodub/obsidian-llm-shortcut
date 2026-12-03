@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PROMPT_OPTIONS } from "../prompt/user-prompt-options";
 import { UserContentSelection } from "../prompt/user-content-selection/user-content-selection";
 import { LLMClient } from "./llm-client";
+import { OLLAMA_BASE_URL } from "./ollama";
 
 const { createChatCompletion } = vi.hoisted(() => ({
   createChatCompletion: vi.fn(),
@@ -33,7 +34,7 @@ async function requestResponse(client: LLMClient) {
   await response.next();
 }
 
-describe("LLMClient reasoning effort", () => {
+describe("LLMClient", () => {
   beforeEach(() => {
     createChatCompletion.mockReset();
     createChatCompletion.mockResolvedValue(
@@ -53,6 +54,19 @@ describe("LLMClient reasoning effort", () => {
       { signal: undefined },
     );
   });
+
+  it.each([
+    [OLLAMA_BASE_URL, "system"],
+    ["https://api.openai.com/v1", "developer"],
+  ])(
+    "sends editing instructions in the supported role at %s",
+    async (baseURL, role) => {
+      await requestResponse(new LLMClient({ apiKey: "key", baseURL }, "model"));
+      expect(createChatCompletion.mock.calls[0]?.[0]).toMatchObject({
+        messages: [{ role }, { role: "user" }, { role: "user" }],
+      });
+    },
+  );
 
   it("omits reasoning effort when using the provider default", async () => {
     const client = new LLMClient({ apiKey: "key" }, "model");

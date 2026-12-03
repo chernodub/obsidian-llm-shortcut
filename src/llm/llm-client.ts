@@ -9,6 +9,7 @@ import { UserContentSelection } from "../prompt/user-content-selection/user-cont
 import type { PromptOptions } from "../prompt/user-prompt-options";
 import { AbortError } from "../utils/abort-error";
 import { createOpenAiRequestMessages } from "./create-open-ai-request-messages";
+import { OLLAMA_BASE_URL } from "./ollama";
 import type { ReasoningEffort } from "./reasoning-effort";
 
 type GetResponseParams = {
@@ -20,12 +21,15 @@ type GetResponseParams = {
 
 export class LLMClient {
   private readonly client: OpenAI;
+  private readonly instructionRole: "system" | "developer";
 
   constructor(
     options: Pick<OpenAIOptions, "apiKey" | "baseURL" | "fetch" | "project">,
     private readonly model: string,
     private readonly reasoningEffort?: ReasoningEffort,
   ) {
+    this.instructionRole =
+      options.baseURL === OLLAMA_BASE_URL ? "system" : "developer";
     this.client = new OpenAI({
       ...options,
       // So that it would work in the obsidian client
@@ -73,11 +77,14 @@ export class LLMClient {
       userContentSelection,
     });
 
-    const messages = createOpenAiRequestMessages({
-      internalSystemPrompt: internalSystemPrompt,
-      userPrompt: userPromptString,
-      userContent: userContentString,
-    });
+    const messages = createOpenAiRequestMessages(
+      {
+        internalSystemPrompt: internalSystemPrompt,
+        userPrompt: userPromptString,
+        userContent: userContentString,
+      },
+      this.instructionRole,
+    );
 
     try {
       const response = await this.client.chat.completions.create(
