@@ -31,14 +31,10 @@ describe("getModelReasoningSupport", () => {
       }),
     ).resolves.toEqual({ status: "supported", efforts: ["high"] });
 
-    expect(fetch).toHaveBeenCalledWith(
-      new URL("https://provider.example/v1/models"),
-      expect.objectContaining({
-        headers: expect.any(Headers),
-        signal: expect.any(AbortSignal),
-      }),
-    );
-    const headers = fetch.mock.calls[0]?.[1]?.headers;
+    const [url, options] = fetch.mock.calls[0]!;
+    expect(url).toEqual(new URL("https://provider.example/v1/models"));
+    expect(options?.signal).toBeInstanceOf(AbortSignal);
+    const headers = options?.headers;
     expect(headers instanceof Headers ? headers.get("Authorization") : null).toBe(
       "Bearer secret",
     );
